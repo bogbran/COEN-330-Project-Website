@@ -1,0 +1,362 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASL Word Recognition</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background: #f4f6fb;
+            color: #222;
+            min-height: 100vh;
+        }
+
+        header {
+            background: #172554;
+            color: white;
+            padding: 25px 8%;
+        }
+
+        header h1 {
+            font-size: 26px;
+        }
+
+        header p {
+            margin-top: 8px;
+            color: #cbd5e1;
+        }
+
+        main {
+            max-width: 850px;
+            margin: 50px auto;
+            padding: 0 20px;
+        }
+
+        .container {
+            background: white;
+            padding: 35px;
+            border-radius: 14px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.06);
+        }
+
+        h2 {
+            margin-bottom: 12px;
+        }
+
+        .description {
+            color: #64748b;
+            margin-bottom: 25px;
+            line-height: 1.5;
+        }
+
+        .upload-area {
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            padding: 35px 20px;
+            text-align: center;
+            background: #f8fafc;
+        }
+
+        .upload-area p {
+            margin-bottom: 15px;
+            color: #475569;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .upload-button {
+            display: inline-block;
+            background: #2563eb;
+            color: white;
+            padding: 12px 22px;
+            border-radius: 7px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .upload-button:hover {
+            background: #1d4ed8;
+        }
+
+        #fileName {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #475569;
+        }
+
+        video {
+            display: none;
+            width: 100%;
+            max-height: 400px;
+            margin-top: 25px;
+            border-radius: 10px;
+            background: black;
+        }
+
+        .predict-button {
+            width: 100%;
+            margin-top: 25px;
+            padding: 15px;
+            background: #172554;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .predict-button:hover {
+            background: #1e40af;
+        }
+
+        .predict-button:disabled {
+            background: #94a3b8;
+            cursor: not-allowed;
+        }
+
+        #status {
+            margin-top: 20px;
+            text-align: center;
+            color: #475569;
+        }
+
+        .results {
+            display: none;
+            margin-top: 30px;
+            padding: 25px;
+            background: #eff6ff;
+            border-radius: 10px;
+        }
+
+        .results h2 {
+            color: #172554;
+            margin-bottom: 20px;
+        }
+
+        .prediction {
+            font-size: 36px;
+            font-weight: bold;
+            color: #2563eb;
+            text-align: center;
+            margin: 20px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .result-detail {
+            margin-top: 12px;
+            color: #475569;
+        }
+
+        footer {
+            text-align: center;
+            padding: 25px;
+            color: #64748b;
+            font-size: 13px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>ASL Word Recognition</h1>
+    <p>Recognizing fingerspelled words using machine learning</p>
+</header>
+
+<main>
+    <div class="container">
+
+        <h2>Upload an ASL Video</h2>
+
+        <p class="description">
+            Upload a video of someone fingerspelling an ASL word.
+            Our machine learning model will analyze the video
+            and predict the word.
+        </p>
+
+        <div class="upload-area">
+            <p>Select a video from your device</p>
+
+            <label for="videoInput" class="upload-button">
+                Choose Video
+            </label>
+
+            <input
+                type="file"
+                id="videoInput"
+                accept=".mp4,.mov,.avi,.mkv,.wmv,.m4v,video/*"
+            >
+
+            <div id="fileName">No video selected</div>
+        </div>
+
+        <video id="videoPreview" controls></video>
+
+        <button id="predictButton" class="predict-button" disabled>
+            Predict Word
+        </button>
+
+        <div id="status"></div>
+
+        <div id="results" class="results">
+            <h2>Prediction Results</h2>
+
+            <div id="prediction" class="prediction"></div>
+
+            <div class="result-detail">
+                <strong>Suggested corrections:</strong>
+                <span id="corrections"></span>
+            </div>
+
+            <div class="result-detail">
+                <strong>Uncertain frames:</strong>
+                <span id="uncertainFrames"></span>
+            </div>
+
+            <div class="result-detail">
+                <strong>Status:</strong>
+                <span id="message"></span>
+            </div>
+        </div>
+
+    </div>
+</main>
+
+<footer>
+    ASL Word Recognition Project
+</footer>
+
+<script>
+    // Replace this with your actual Render backend URL.
+    const API_URL = "https://asl-word-recognition.onrender.com/predict";
+
+    const videoInput = document.getElementById("videoInput");
+    const videoPreview = document.getElementById("videoPreview");
+    const fileName = document.getElementById("fileName");
+    const predictButton = document.getElementById("predictButton");
+    const status = document.getElementById("status");
+    const results = document.getElementById("results");
+
+    let selectedVideo = null;
+    let previewURL = null;
+
+    // When the user selects a video
+    videoInput.addEventListener("change", function () {
+
+        const file = videoInput.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        const allowedExtensions = [
+            ".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v"
+        ];
+
+        const extension = file.name
+            .substring(file.name.lastIndexOf("."))
+            .toLowerCase();
+
+        if (!allowedExtensions.includes(extension)) {
+            alert("Unsupported video format.");
+            videoInput.value = "";
+            return;
+        }
+
+        if (file.size > 100 * 1024 * 1024) {
+            alert("The maximum video size is 100 MB.");
+            videoInput.value = "";
+            return;
+        }
+
+        selectedVideo = file;
+
+        fileName.textContent = file.name;
+
+        if (previewURL) {
+            URL.revokeObjectURL(previewURL);
+        }
+
+        previewURL = URL.createObjectURL(file);
+
+        videoPreview.src = previewURL;
+        videoPreview.style.display = "block";
+
+        predictButton.disabled = false;
+        results.style.display = "none";
+        status.textContent = "";
+    });
+
+
+    // Send the video to the Flask backend
+    predictButton.addEventListener("click", async function () {
+
+        if (!selectedVideo) {
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("video", selectedVideo);
+
+        predictButton.disabled = true;
+        status.textContent = "Analyzing video... Please wait.";
+        results.style.display = "none";
+
+        try {
+
+            const response = await fetch(API_URL, {
+                method: "POST",
+                body: formData
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || "Prediction failed.");
+            }
+
+            // Display prediction
+            document.getElementById("prediction").textContent =
+                data.prediction || "No word detected";
+
+            document.getElementById("corrections").textContent =
+                data.corrections && data.corrections.length > 0
+                    ? data.corrections.join(", ")
+                    : "None";
+
+            document.getElementById("uncertainFrames").textContent =
+                data.uncertain_frames ?? "N/A";
+
+            document.getElementById("message").textContent =
+                data.message || "Completed";
+
+            results.style.display = "block";
+            status.textContent = "Analysis complete!";
+
+        } catch (error) {
+
+            status.textContent = "Error: " + error.message;
+
+        } finally {
+
+            predictButton.disabled = false;
+
+        }
+    });
+
+</script>
+
+</body>
+</html>
